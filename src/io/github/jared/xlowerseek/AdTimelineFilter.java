@@ -51,9 +51,14 @@ final class AdTimelineFilter {
             List<?> before=(List<?>)children.get(value),after=filter(before,depth+1);
             if(after==before)return value;
             if(after.isEmpty()&&!before.isEmpty())return REMOVED;
-            Object[] args=new Object[7];args[0]=after;for(int i=0;i<6;i++)args[i+1]=moduleFields[i].get(value);
-            return copyModule.newInstance(args);
+            return copyWithChildren(copyModule,moduleFields,value,after);
         }
         return value;
+    }
+    static Object copyWithChildren(Constructor<?> constructor,Field[] metadata,Object original,List<?> children)throws Exception {
+        Object[] args=new Object[metadata.length+1];
+        args[0]=children;
+        for(int i=0;i<metadata.length;i++)args[i+1]=metadata[i].get(original);
+        return constructor.newInstance(args);
     }
 }

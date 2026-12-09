@@ -88,4 +88,19 @@ public class NativeTranslationTargetsTest {
         assertFalse(NativeTranslationTargets.acceptsScope(UnsupportedScope.class,ScopeContract.class));
         assertFalse(NativeTranslationTargets.acceptsScope(Object.class,ScopeContract.class));
     }
+    static class ExtraA {} static class ExtraB {}
+    static class ExpandedPresenter {
+        ExpandedPresenter(Navigation n,Model m,Scope s,PostScribe p,Grok g,ExtraA a,Translation t,ExtraB b,Switches f,Analytics x,LocaleProvider l,android.content.Context c){}
+        void render(Model composer,int flags){}
+        void invalid(Model composer,long flags){}
+    }
+    @Test public void expandedPresenterMapsAllDependenciesAndChecksComposeFlags()throws Exception {
+        Class<?>[] nativeTypes=NativeTranslationTargets.nativeConstructor(ExpandedPresenter.class,Scope.class).getParameterTypes();
+        Class<?>[] list={Navigation.class,Model.class,Scribe.class,Grok.class,ExtraA.class,Switches.class,Translation.class,ExtraB.class,Analytics.class,LocaleProvider.class,android.content.Context.class};
+        assertTrue(NativeTranslationTargets.listParametersMatch(list,nativeTypes));
+        list[7]=ExtraA.class;
+        assertFalse(NativeTranslationTargets.listParametersMatch(list,nativeTypes));
+        assertTrue(NativeTranslationTargets.presenterSignature(ExpandedPresenter.class.getDeclaredMethod("render",Model.class,int.class),Model.class));
+        assertFalse(NativeTranslationTargets.presenterSignature(ExpandedPresenter.class.getDeclaredMethod("invalid",Model.class,long.class),Model.class));
+    }
 }

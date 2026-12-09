@@ -10,4 +10,11 @@ public class SurfaceRegistryTest {
   SurfaceRegistry<Object,Object> r=new SurfaceRegistry<>();Object first=new Object(),second=new Object(),one=new Object(),two=new Object(),replacement=new Object();
   r.set(first,one);r.set(second,two);r.set(first,replacement);assertEquals(2,r.snapshot().size());assertSame(two,r.snapshot().get(second).get());assertSame(replacement,r.snapshot().get(first).get());
  }
+ @Test public void duplicateBindingsAreSafeButEqualDifferentPlayersAreAmbiguous(){
+  SurfaceRegistry.Visible<Object,Object> v=new SurfaceRegistry.Visible<>();
+  Object a=new Object(),b=new Object(),view=new Object();
+  v.offer(a,view,100);v.offer(a,view,100);assertSame(a,v.player);
+  v.offer(b,view,100);v.offer(a,view,100);assertNull(v.player);assertNull(v.view);
+  v.offer(b,view,101);assertSame(b,v.player);assertSame(view,v.view);
+ }
 }

@@ -89,7 +89,7 @@ final class LowerSeekHook {
             for(Constructor<?> makeContinuation:continuationConstructors)Hooks.hookMethod(makeContinuation,new HookCallback(){
                 @Override protected void afterHookedMethod(HookParam p){
                     if(p.hasThrowable())return;
-                    Object captured=ContinuationCapture.state(p.args,state,function1,function0);
+                    Object captured=ContinuationCapture.state(makeContinuation.getParameterTypes(),p.args,state,function1,function0);
                     if(captured!=null)continuations.put(p.thisObject,captured);
                 }
             });

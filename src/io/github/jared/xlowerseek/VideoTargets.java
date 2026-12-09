@@ -66,7 +66,10 @@ final class VideoTargets implements PlaybackAccess {
         variantRate=VideoMembers.field(variant,Integer.class);
         screens=new Class<?>[]{
             galleryScreen(resolver),
-            resolver.type("video.immersive-screen",ClassMatcher.create().usingEqStrings("xlite_video_playback_double_tap_like","xlite_video_playback_profile_swipe"),VideoTargets::screenContract)
+            resolver.alternatives("video.immersive-screen",VideoTargets::screenContract,
+                ClassMatcher.create().usingEqStrings("xlite_video_playback_double_tap_like","xlite_video_playback_profile_swipe"),
+                ClassMatcher.create().className("com.x.video.tab.",StringMatchType.StartsWith)
+                    .usingEqStrings("videoTabRepository","immersiveScribeSession","immersiveChromeLayout"))
         };
         screenLifecycle=new Method[]{Reflect.findMethodExact(screens[0],"getLifecycle"),Reflect.findMethodExact(screens[1],"getLifecycle")};
         if(screenLifecycle[0].getReturnType()!=screenLifecycle[1].getReturnType())throw new IllegalStateException("Lifecycle contract changed");
@@ -92,7 +95,9 @@ final class VideoTargets implements PlaybackAccess {
         return resolver.alternatives("video.gallery-screen",VideoTargets::screenContract,
             ClassMatcher.create().usingEqStrings("x_lite_immersive_media_gallery_chrome_enabled"),
             ClassMatcher.create().className("com.x.media.",StringMatchType.StartsWith)
-                .usingEqStrings("inline-composer-slot","openPromotedCta","gallery","video_download"));
+                .usingEqStrings("inline-composer-slot","openPromotedCta","gallery","video_download"),
+            ClassMatcher.create().className("com.x.media.",StringMatchType.StartsWith)
+                .usingEqStrings("inline-composer-slot","openPromotedCta","gallery","galleryScribeSession"));
     }
 
     private static int occurrences(Class<?>[] parameters,Class<?> type) {

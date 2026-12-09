@@ -17,6 +17,7 @@ import java.util.*;
 final class VideoDownloadHook implements Application.ActivityLifecycleCallbacks {
     private RemoteSettings settings;
     private VideoTargets targets;
+    private VideoOutputBindings outputs;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final List<WeakReference<Object>> screens=new ArrayList<>();
     private final Map<Object, Candidate> players = Collections.synchronizedMap(new WeakHashMap<>());
@@ -59,6 +60,7 @@ final class VideoDownloadHook implements Application.ActivityLifecycleCallbacks 
                 if (a != null) Toast.makeText(a, message, Toast.LENGTH_LONG).show();
             }
         });
+        hook.outputs=new VideoOutputBindings(resolver,targets.exo);
         hook.progressSync.install(resolver,targets);
         hook.gestures=new FullScreenGestureHook(new FullScreenGestureHook.Target(){
             public Object player(){return hook.gesturePlayer;}
@@ -112,7 +114,7 @@ final class VideoDownloadHook implements Application.ActivityLifecycleCallbacks 
     private void update() {
         Activity a=activity.get();
         if(a==null || a.isFinishing()) return;
-        Candidate next=null; Object nextPlayer=null; View nextSurface=null; int bestArea=0;
+        SurfaceRegistry.Visible<Object,View> visible=new SurfaceRegistry.Visible<>();
         boolean fullScreen=false;
         for(Iterator<WeakReference<Object>> it=screens.iterator();it.hasNext();) {
             Object screen=it.next().get();if(screen==null){it.remove();continue;}
@@ -123,8 +125,9 @@ final class VideoDownloadHook implements Application.ActivityLifecycleCallbacks 
             } catch(Throwable ignored){}
         }
         View decor=a.getWindow().getDecorView();
-        Map<Object,WeakReference<View>> currentSurfaces=surfaces.snapshot();
-        for(Map.Entry<Object,WeakReference<View>> entry:currentSurfaces.entrySet()) {
+        List<Map.Entry<Object,WeakReference<View>>> currentSurfaces=new ArrayList<>(surfaces.snapshot().entrySet());
+        if(fullScreen)outputs.collect(currentSurfaces);
+        for(Map.Entry<Object,WeakReference<View>> entry:currentSurfaces) {
             if(!fullScreen) continue;
             WeakReference<View> ref=entry.getValue(); View view=ref==null?null:ref.get();
             Rect r=new Rect();
@@ -132,9 +135,12 @@ final class VideoDownloadHook implements Application.ActivityLifecycleCallbacks 
             if(view.getRootView()!=decor || r.width()<decor.getWidth()/2 || r.height()<120) continue;
             int area=r.width()*r.height();
             if(area<view.getWidth()*view.getHeight()*0.65) continue;
-            if(area>bestArea) {next=players.get(entry.getKey());nextPlayer=entry.getKey();nextSurface=view;bestArea=area;}
+            visible.offer(entry.getKey(),view,area);
         }
-        if(gesturePlayer!=nextPlayer)gestures.reset();
+        Object nextPlayer=visible.player;
+        View nextSurface=visible.view;
+        Candidate next=nextPlayer==null?null:players.get(nextPlayer);
+        if(gesturePlayer!=nextPlayer||gestureSurface!=nextSurface)gestures.reset();
         gesturePlayer=nextPlayer;gestureSurface=nextSurface;
         selected=next;
         if(button==null && fullScreen && ((next!=null && settings.feature(Feature.DOWNLOAD)) || downloading)) {

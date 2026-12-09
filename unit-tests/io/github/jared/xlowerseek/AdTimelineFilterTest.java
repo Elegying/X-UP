@@ -46,4 +46,20 @@ public class AdTimelineFilterTest {
  @Test public void unsupportedShapeFailsBeforeInstalling()throws Exception{
   try{new AdTimelineFilter(Unknown.class,User.class,ImageAd.class,Trend.class,Module.class,Wrapped.class);fail();}catch(NoSuchFieldException expected){}
  }
+ public static class WithFeedback extends Module {
+  public List keys;public String metadata;
+  public WithFeedback(List a,String b,String c,String d,long e,String f,String g,List keys,String metadata){
+   super(a,b,c,d,e,f,g);this.keys=keys;this.metadata=metadata;
+  }
+ }
+ @Test public void expandedModuleKeepsFeedbackWhenReplacingChildren()throws Exception{
+  WithFeedback original=new WithFeedback(Arrays.asList(new ImageAd()),"h","f","d",5L,"id","event",Arrays.asList("key"),"feedback");
+  String[] names={"b","c","d","e","f","g","keys","metadata"};
+  java.lang.reflect.Field[] fields=new java.lang.reflect.Field[names.length];
+  for(int i=0;i<names.length;i++)fields[i]=WithFeedback.class.getField(names[i]);
+  List children=Collections.singletonList(new Post(false));
+  WithFeedback copy=(WithFeedback)AdTimelineFilter.copyWithChildren(WithFeedback.class.getConstructors()[0],fields,original,children);
+  assertSame(children,copy.a);assertSame(original.keys,copy.keys);assertEquals(original.metadata,copy.metadata);
+  assertEquals(original.e,copy.e);assertEquals(original.g,copy.g);
+ }
 }

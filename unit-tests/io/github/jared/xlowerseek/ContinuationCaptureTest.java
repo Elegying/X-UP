@@ -15,4 +15,14 @@ public class ContinuationCaptureTest {
         assertNull(find(action,action,fallback,state));
         assertNull(find(action,fallback,null));
     }
+    @Test public void dualActionsRequireTheExactTypedConstructor(){
+        Class<?>[] types={float.class,Action.class,Action.class,Fallback.class,State.class};
+        Object[] args={1f,action,action,fallback,state};
+        assertSame(state,ContinuationCapture.state(types,args,State.class,Action.class,Fallback.class));
+        args[2]=null;
+        assertSame(state,ContinuationCapture.state(types,args,State.class,Action.class,Fallback.class));
+        args[2]=action;
+        types[1]=Object.class;
+        assertNull(ContinuationCapture.state(types,args,State.class,Action.class,Fallback.class));
+    }
 }

@@ -11,5 +11,13 @@ final class ContinuationCapture {
         }
         return states==1&&actions==1&&fallbacks==1?result:null;
     }
+    // Only the verified gesture constructor in 12.50 captures two Function1 callbacks.
+    // Keep the stricter runtime count for erased R8 constructors on earlier versions.
+    static Object state(Class<?>[] signature,Object[] args,Class<?> state,Class<?> action,Class<?> fallback) {
+        if(java.util.Arrays.equals(signature,new Class<?>[]{float.class,action,action,fallback,state}))
+            return args.length==5&&action.isInstance(args[1])&&(args[2]==null||action.isInstance(args[2]))
+                &&fallback.isInstance(args[3])&&state.isInstance(args[4])?args[4]:null;
+        return state(args,state,action,fallback);
+    }
     private ContinuationCapture(){}
 }
