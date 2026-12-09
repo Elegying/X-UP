@@ -34,9 +34,9 @@ final class NativeTranslationTargets {
         idle=resolver.type("translation.idle",ClassMatcher.create().usingEqStrings("Idle"),
             type->translationState.getType().isAssignableFrom(type));
         Class<?> coroutineScope=ComposeTargets.rememberedScope(resolver).getReturnType();
-        grokRender=resolver.method("translation.grokPresenter",MethodMatcher.create().returnType(grok.type).paramTypes(composer)
+        grokRender=resolver.method("translation.grokPresenter",MethodMatcher.create().returnType(grok.type).paramCount(1,2)
             .usingEqStrings("grok_translations_poll_translation_is_enabled","grok_translations_post_auto_translation_is_enabled"),
-            method->!Modifier.isStatic(method.getModifiers())&&nativeConstructor(method.getDeclaringClass(),coroutineScope)!=null);
+            method->presenterSignature(method,composer)&&nativeConstructor(method.getDeclaringClass(),coroutineScope)!=null);
         nativeConstructor=nativeConstructor(grokRender.getDeclaringClass(),coroutineScope);
         if(nativeConstructor==null)throw new NoSuchMethodException("Native translation constructor");
         nativeConstructor.setAccessible(true);
@@ -62,11 +62,16 @@ final class NativeTranslationTargets {
         result.setAccessible(true);return result;
     }
 
+    static boolean presenterSignature(Method method,Class<?> composer){
+        Class<?>[] p=method.getParameterTypes();
+        return !Modifier.isStatic(method.getModifiers())&&(p.length==1||p.length==2&&p[1]==int.class)&&p[0]==composer;
+    }
+
     static Constructor<?> nativeConstructor(Class<?> type,Class<?> coroutineScope){
         Constructor<?> result=null;
         for(Constructor<?> constructor:type.getDeclaredConstructors()){
             Class<?>[] p=constructor.getParameterTypes();
-            if((p.length==9||p.length==10)&&p[p.length-1]==Context.class&&acceptsScope(p[2],coroutineScope)){
+            if((p.length==9||p.length==10||p.length==12)&&p[p.length-1]==Context.class&&acceptsScope(p[2],coroutineScope)){
                 if(result!=null)return null;result=constructor;
             }
         }
@@ -91,9 +96,13 @@ final class NativeTranslationTargets {
         return constructor.newInstance(context.invoke(value));
     }
     // APK 12.35 adds a scribing dependency before the locale provider and reorders list dependencies.
+    static int[] listMapping(int size){
+        return size==9?new int[]{0,1,3,5,4,6,7,8}
+            :size==10?new int[]{0,1,3,4,6,5,7,8,9}
+            :size==12?new int[]{0,1,3,4,5,8,6,7,9,10,11}:null;
+    }
     static boolean listParametersMatch(Class<?>[] p,Class<?>[] nativeParams){
-        int[] mapping=nativeParams.length==9?new int[]{0,1,3,5,4,6,7,8}
-            :nativeParams.length==10?new int[]{0,1,3,4,6,5,7,8,9}:null;
+        int[] mapping=listMapping(nativeParams.length);
         if(mapping==null||p.length!=mapping.length)return false;
         for(int i=0;i<p.length;i++){
             if(i==2){if(!p[i].isAssignableFrom(nativeParams[mapping[i]]))return false;}

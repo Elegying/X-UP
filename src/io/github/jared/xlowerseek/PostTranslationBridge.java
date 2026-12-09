@@ -9,15 +9,15 @@ import org.luckypray.dexkit.query.matchers.MethodMatcher;
 
 /** Gives eligible list/quote presenters the current host's native translation state. */
 final class PostTranslationBridge {
-    private final Map<Object,Object> locales=new WeakHashMap<>();
+    private final Map<Object,Object[]> arguments=java.util.Collections.synchronizedMap(new WeakHashMap<>());
     private final ThreadLocal<Object> eligibleModel=new ThreadLocal<>();
     private final RemoteSettings settings;
     private final NativeTranslationTargets targets;
     private final Class<?> scribe;
     private final Method scope,startGroup,endGroup,remembered,remember,language,listRender;
-    private final Field modelField,scribeField;
-    private final Field[] constructorFields;
-    private final int localeIndex,listParameterCount;
+    private final Constructor<?> listConstructor;
+    private final int[] mapping;
+    private final Field[] fields;
     private boolean warned;
 
     private PostTranslationBridge(TargetResolver resolver,RemoteSettings settings)throws Exception {
@@ -26,16 +26,18 @@ final class PostTranslationBridge {
         Class<?>[] nativeParams=targets.nativeConstructor.getParameterTypes();scribe=nativeParams[3];
         Class<?> composer=Class.forName("androidx.compose.runtime.Composer",false,resolver.loader);
         listRender=resolver.method("translation.listPresenter",MethodMatcher.create().returnType(targets.grokRender.getReturnType())
-            .paramTypes(composer).usingEqStrings("grok_translations_poll_translation_is_enabled","grok_translations_post_auto_translation_is_enabled"),
-            method->method.getDeclaringClass()!=targets.grokRender.getDeclaringClass()&&listConstructor(method.getDeclaringClass(),nativeParams)!=null);
-        Constructor<?> listConstructor=listConstructor(listRender.getDeclaringClass(),nativeParams);
+            .paramCount(1,2).usingEqStrings("grok_translations_poll_translation_is_enabled","grok_translations_post_auto_translation_is_enabled"),
+            method->NativeTranslationTargets.presenterSignature(method,composer)&&method.getDeclaringClass()!=targets.grokRender.getDeclaringClass()&&listConstructor(method.getDeclaringClass(),nativeParams)!=null);
+        listConstructor=listConstructor(listRender.getDeclaringClass(),nativeParams);
         if(listConstructor==null)throw new NoSuchMethodException("List translation constructor");
-        Class<?> list=listRender.getDeclaringClass();
-        modelField=ContentTargets.onlyField(list,nativeParams[1]);
-        scribeField=ContentTargets.onlyField(list,listConstructor.getParameterTypes()[2]);
-        localeIndex=nativeParams.length-2;listParameterCount=listConstructor.getParameterCount();
-        constructorFields=new Field[nativeParams.length];
-        for(int i=0;i<nativeParams.length;i++)if(i!=2&&i!=localeIndex)constructorFields[i]=i==3?scribeField:ContentTargets.onlyField(list,nativeParams[i]);
+        mapping=NativeTranslationTargets.listMapping(nativeParams.length);
+        // Read live fields as before. Capture only dependencies that X consumes during construction.
+        Class<?>[] listTypes=listConstructor.getParameterTypes();
+        fields=new Field[listTypes.length];
+        for(int i=0;i<fields.length;i++){
+            if(i==fields.length-2||nativeParams.length==12&&(i==6||i==7))continue;
+            fields[i]=ContentTargets.onlyField(listRender.getDeclaringClass(),listTypes[i]);
+        }
         startGroup=NativeTranslationTargets.composerCall(resolver,targets.grokRender,void.class,int.class);
         endGroup=NativeTranslationTargets.composerCall(resolver,targets.grokRender,void.class,boolean.class);
         remembered=NativeTranslationTargets.composerCall(resolver,targets.grokRender,Object.class);
@@ -66,9 +68,13 @@ final class PostTranslationBridge {
     }
     static void install(TargetResolver resolver,RemoteSettings settings)throws Exception {
         PostTranslationBridge bridge=new PostTranslationBridge(resolver,settings);
-        Hooks.hookAllConstructors(bridge.listRender.getDeclaringClass(),new HookCallback(){
+        Hooks.hookMethod(bridge.listConstructor,new HookCallback(){
             @Override protected void afterHookedMethod(HookParam p){
-                if(!p.hasThrowable()&&p.args.length==bridge.listParameterCount)bridge.locales.put(p.thisObject,p.args[p.args.length-2]);
+                // Some 12.50 dependencies are consumed in the constructor without a backing field.
+                if(p.hasThrowable())return;
+                Object[] captured=new Object[bridge.fields.length];
+                for(int i=0;i<captured.length;i++)if(bridge.fields[i]==null)captured[i]=p.args[i];
+                bridge.arguments.put(p.thisObject,captured);
             }
         });
         Hooks.hookMethod(bridge.listRender,new HookCallback(){
@@ -79,20 +85,25 @@ final class PostTranslationBridge {
         });
     }
     private void render(HookCallback.HookParam p)throws Throwable {
-        Object owner=p.thisObject,model=modelField.get(owner);
-        if(!settings.translate||settings.feature(Feature.LOCAL_TEXT)||!settings.feature(Feature.NATIVE_TRANSLATE)||!locales.containsKey(owner)||!scribe.isInstance(scribeField.get(owner)))return;
+        if(!settings.translate||settings.feature(Feature.LOCAL_TEXT)||!settings.feature(Feature.NATIVE_TRANSLATE))return;
+        Object[] list=arguments.get(p.thisObject);
+        if(list==null||!scribe.isInstance(fields[2].get(p.thisObject)))return;
+        Object model=fields[1].get(p.thisObject);
         if(!PostTranslationPolicy.eligible((String)language.invoke(model),(String)Reflect.callMethod(model,"getText")))return;
         Object composer=p.args[0];startGroup.invoke(composer,0x58555031);Object previous=eligibleModel.get();
         try{
             Object coroutineScope=scope.invoke(null,composer);
             Object presenter=remembered.invoke(composer);
             if(!targets.grokRender.getDeclaringClass().isInstance(presenter)){
-                Object[] args=new Object[constructorFields.length];
-                for(int i=0;i<args.length;i++)args[i]=i==2?NativeTranslationTargets.adaptScope(targets.nativeConstructor.getParameterTypes()[2],scope.getReturnType(),coroutineScope):i==localeIndex?locales.get(owner):constructorFields[i].get(owner);
+                Class<?>[] types=targets.nativeConstructor.getParameterTypes();
+                Object[] args=new Object[types.length];
+                for(int i=0;i<mapping.length;i++)args[mapping[i]]=fields[i]==null?list[i]:fields[i].get(p.thisObject);
+                args[2]=NativeTranslationTargets.adaptScope(types[2],scope.getReturnType(),coroutineScope);
                 presenter=targets.nativeConstructor.newInstance(args);remember.invoke(composer,presenter);
             }
             eligibleModel.set(model);
-            Object state=targets.grokRender.invoke(presenter,composer);
+            Object state=targets.grokRender.getParameterCount()==1
+                ?targets.grokRender.invoke(presenter,composer):targets.grokRender.invoke(presenter,composer,0);
             if(settings.translate)p.setResult(state);
         }catch(Throwable error){
             if(!warned){warned=true;Log.w("XLowerSeek","List translation bridge unavailable; original retained",error);}

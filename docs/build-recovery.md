@@ -30,7 +30,7 @@ gh repo clone Elegying/X-UP-Recovery "$HOME/.xup-recovery/repository"
 
 不能从 APK、公钥证书或 GitHub 账号重新生成原私钥。不要把签名文件、凭据或包含它们的备份上传到公开仓库、Release 或 CI 日志。
 
-以下是已与 beta13 APK 核对的公开发布证书 SHA-256 指纹。
+以下是已与 beta13 和 beta14 APK 核对的公开发布证书 SHA-256 指纹。
 
 ```text
 3f3e9f2d2b12b19feb8265fb9610cb02a4414a73b9db9a0d1c48ed8c4351734b

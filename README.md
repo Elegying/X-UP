@@ -1,6 +1,10 @@
 # X-UP
 
-面向 X（原 Twitter）的 LSPosed 模块，使用现代 Xposed API 102。当前测试版：1.8.0-beta13。
+面向 X（原 Twitter）的 LSPosed 模块，使用现代 Xposed API 102。当前测试版 [1.8.0-beta14](https://github.com/Elegying/X-UP/releases/tag/v1.8.0-beta14) 已适配 X 12.50。
+
+[下载 APK](https://github.com/Elegying/X-UP/releases/download/v1.8.0-beta14/X-UP-1.8.0-beta14.apk) · [SHA-256 校验文件](https://github.com/Elegying/X-UP/releases/download/v1.8.0-beta14/X-UP-1.8.0-beta14-SHA256SUMS.txt) · [实机验收记录](docs/1.8.0-beta14-review.md)
+
+已安装原签名版本的用户可直接覆盖升级，保留设置和模型。也可以在“检查更新”中开启测试版渠道。升级后完全退出并重新打开 X，在“状态与帮助”查看加载结果。
 
 [项目现状与开发交接](docs/project-status.md) · [AI 开发入口](AGENTS.md) · [构建与签名恢复](docs/build-recovery.md)
 
@@ -64,7 +68,7 @@ Google 下载由系统下载管理器执行。部分系统会对中文、日语�
 
 遇到问题可在 **状态与帮助 → 下次启动 X 时完整重新扫描** 发起请求，再完全退出并重新打开 X。该操作不清除 X 数据、模型或设置；设置服务未连接时保留请求，连接恢复后同步。也可从该页检查插件更新、复制不含帖子和账号的兼容报告。旧进程或旧扫描的迟到报告不会覆盖新报告。
 
-这能减少缓存、混淆与已知结构变体造成的失效，不能保证兼容尚未出现的 X 大改版。没有下载或执行远程适配代码；重大逻辑变化仍需新版插件。beta13 的测试和限制见 [自动适配增强验收记录](docs/1.8.0-beta13-review.md)。
+这能减少缓存、混淆与已知结构变体造成的失效，不能保证兼容尚未出现的 X 大改版。没有下载或执行远程适配代码；重大逻辑变化仍需新版插件。自动恢复机制见 [beta13 验收记录](docs/1.8.0-beta13-review.md)。X 12.50 的逐项实测和限制见 [beta14 验收记录](docs/1.8.0-beta14-review.md)。
 
 ## 在线更新
 

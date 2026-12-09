@@ -54,6 +54,13 @@ final class ContentTargets {
             trendAd=onlyField(trendValue.getType(),promotion);
             children=moduleData.field("innerContent",List.class);wrapped=itemData.field("item");dispensable=itemData.field("isDispensable",boolean.class);
             String[] names={"moduleHeader","moduleFooter","displayType","sortIndex","entryId","clientEventInfo"};
+            // X 12.50 carries feedback metadata through mixed timeline modules.
+            if(moduleData.has("feedbackKeys")||moduleData.has("feedbackMetadata")){
+                moduleData.field("feedbackKeys",List.class);
+                moduleData.field("feedbackMetadata",String.class);
+                names=java.util.Arrays.copyOf(names,8);
+                names[6]="feedbackKeys";names[7]="feedbackMetadata";
+            }
             moduleFields=new Field[names.length];Class<?>[] params=new Class<?>[names.length+1];params[0]=List.class;
             for(int i=0;i<names.length;i++){moduleFields[i]=moduleData.field(names[i]);params[i+1]=moduleFields[i].getType();}
             if(moduleFields[3].getType()!=long.class||moduleFields[4].getType()!=String.class)throw new NoSuchFieldException("Timeline module shape");

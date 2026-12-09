@@ -12,6 +12,7 @@ import org.luckypray.dexkit.query.matchers.*;
 /** Defaults new threads to latest; host selection/state is reused for a live switch. */
 final class ReplySortHook {
     static boolean repositoryConstructor(Class<?>[] p,Class<?> sort) {
+        if(p.length==11)return p[0]==boolean.class&&p[5]==long.class&&p[6]==sort&&p[10]==boolean.class;
         return (p.length==6||p.length==7&&p[6]==boolean.class)
             &&p[2]==long.class&&p[3]==sort;
     }
@@ -28,7 +29,7 @@ final class ReplySortHook {
             method->Modifier.isStatic(method.getModifiers()));
         Class<?> repository=resolver.type("replies.repository",ClassMatcher.create()
             .className("com.x.repositories.post.",StringMatchType.StartsWith)
-            .addMethod(MethodMatcher.create().name("<init>").paramCount(6,7)),type->{
+            .addMethod(MethodMatcher.create().name("<init>").paramCount(6,11)),type->{
                 for(Constructor<?> c:type.getDeclaredConstructors()){
                     Class<?>[] p=c.getParameterTypes();if(repositoryConstructor(p,sort))return true;
                 }return false;

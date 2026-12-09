@@ -52,6 +52,8 @@ final class ContentDataClass {
         return result;
     }
 
+    boolean has(String name){return fields.containsKey(name);}
+
     Field field(String name)throws NoSuchFieldException {
         Field field=fields.get(name);if(field==null)throw new NoSuchFieldException("Model property "+name);return field;
     }
