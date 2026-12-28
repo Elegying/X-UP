@@ -51,35 +51,36 @@ public final class XLowerSeek extends io.github.libxposed.api.XposedModule {
                     }
                     CompatibilityRuntime runtime=new CompatibilityRuntime(context,result);
                     Hooks.observeFailures(runtime::failed);
-                    Runnable publishCompatibility = CompatibilityStatus.reporter(context, result);
+                    settings.onBridgeReady(runtime::bridgeReady);
                     Hooks.findAndHookMethod(android.app.Activity.class, "onResume", new HookCallback() {
-                        @Override protected void afterHookedMethod(HookParam p) { settings.refresh(); publishCompatibility.run(); }
+                        @Override protected void afterHookedMethod(HookParam p) { settings.refresh(); runtime.resume(); }
                     });
                     int loaded = 0;
                     for (String key : CompatibilityStatus.FEATURES.keySet()) if (result.getBoolean(key)) loaded++;
                     report("COMPAT X=" + x.getLongVersionCode() + " loaded=" + loaded + "/" + CompatibilityStatus.FEATURES.size());
-                    publishCompatibility.run();
+                    runtime.resume();
                     runtime.notifyPartial();
                 } catch (Throwable error) { report("compat initialization unavailable: " + error.getClass().getSimpleName()); }
             }
         });
     }
     private static void install(TargetResolver resolver,Bundle result,String key,Hooks.Installation installation) {
-        resolver.beginFeature(key);
         boolean rescanned=false;
         for(int attempt=0;attempt<2;attempt++) {
             try {
+                if(attempt==0)resolver.beginFeature(key);
+                else resolver.invalidateFeature();
                 int count=Hooks.installAtomically(key,installation);
                 result.putBoolean(key,true);
                 result.putInt("hooks."+key,count);
-                String mode=rescanned?"已自动清理缓存并恢复":resolver.usedCache()?"缓存校验通过":"结构扫描通过";
+                String mode=resolver.runtimeRecheck()?"回调异常后已自动重扫":rescanned?"已自动清理缓存并恢复":resolver.usedCache()?"缓存校验通过":"结构扫描通过";
                 if(resolver.usedFallback())mode+=" · 备用匹配路径";
                 result.putString("detail."+key,mode);
                 report("compat "+key+" LOADED hooks="+count+" rescan="+rescanned);
                 return;
             } catch(Throwable error) {
                 if(attempt==0&&CompatibilityFailure.retry(resolver.usedCache(),error)) {
-                    resolver.invalidateFeature();rescanned=true;continue;
+                    rescanned=true;continue;
                 }
                 result.putBoolean(key,false);
                 result.putString("detail."+key,CompatibilityFailure.describe(error)+(rescanned?"；重新扫描后仍不可用":""));

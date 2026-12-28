@@ -36,7 +36,7 @@ public final class SettingsActivity extends Activity {
         ui.button(ui.body,"打开 X",true).setOnClickListener(v->{Intent launch=getPackageManager().getLaunchIntentForPackage("com.twitter.android");if(launch==null){status.setText("未安装 X");return;}startActivity(launch);});
         bind();choices.setOnCheckedChangeListener((g,id)->save());latest.setOnCheckedChangeListener((v,b)->save());translate.setOnCheckedChangeListener((v,b)->save());
     }
-    @Override protected void onStart(){super.onStart();SettingsStore.observe(this::bind);bind();}
+    @Override protected void onStart(){super.onStart();((ModuleApplication)getApplication()).refreshBridge();SettingsStore.observe(this::bind);bind();}
     @Override protected void onStop(){SettingsStore.observe(null);super.onStop();}
     private void bind(){
         binding=true;savedSeconds=SettingsStore.seconds(this);savedLatest=SettingsStore.latest(this);savedTranslate=SettingsStore.translate(this);

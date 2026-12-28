@@ -35,7 +35,7 @@ public final class ModuleStatusActivity extends Activity {
                     String key=feature.getKey();
                     ui.info(compatibility,feature.getValue(),(status.getBoolean("runtime."+key,false)?"运行异常 · ":status.getBoolean(key,false)?"已加载 · ":"未加载 · ")+status.getString("detail."+key,"未提供检测详情"));
                 }
-                ui.info(compatibility,"检测说明","X 更新后会自动丢弃旧缓存。缓存校验失败时，该功能清理缓存并重试一次；存在多个候选时不会猜测。加载结果不代表所有场景的实际效果。连续点按失效不会停用基础双击。");
+                ui.info(compatibility,"检测说明","X 更新后会自动重新识别入口。缓存校验失败会重试一次，回调异常会在下次启动时重扫该项。多个候选同时匹配时，保留 X 原行为。加载结果不代表所有场景的实际效果。连续点按失效不会停用基础双击。");
             }else ui.info(compatibility,status.contains("x_version")?"X、插件或检测请求已更新":"等待首次检测","请先打开 X-UP，再完全退出并重新打开 X。若持续等待，请在系统应用设置中允许 X-UP 自启动，并将省电策略设为“无限制”，然后重试。更新后会重新检测。");
         }
         catch(android.content.pm.PackageManager.NameNotFoundException e){ui.info(card,"X 版本","未安装 X");}

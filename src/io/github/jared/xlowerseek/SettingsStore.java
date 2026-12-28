@@ -11,6 +11,7 @@ import io.github.libxposed.service.*;
 /** Local durable preferences plus API 102 remote preferences; no world-readable files. */
 public final class SettingsStore {
     static final String SECONDS="seconds",LATEST="latest_replies",TRANSLATE="auto_translate";
+    static final String BRIDGE_READY="compatibility_bridge_ready";
     private static final String DIRTY="pending_sync",SCHEMA="schema";
     private static SharedPreferences local,remote;
     private static Context application;
@@ -42,10 +43,19 @@ public final class SettingsStore {
                 if(!copyFeatures(local,target)||!write(target,local.getInt(SECONDS,10),local.getBoolean(LATEST,true),local.getBoolean(TRANSLATE,true),false))throw new IllegalStateException("Remote commit failed");
             }
             if(!copyFeatures(target,local)||!write(local,target.getInt(SECONDS,10),target.getBoolean(LATEST,true),target.getBoolean(TRANSLATE,true),false))throw new IllegalStateException("Local commit failed");
-            boundService=service;remote=target;publishModelState(application);
+            boundService=service;remote=target;publishModelState(application);announceBridge();
             android.util.Log.i("XLowerSeek","API 102 settings connected");
         }catch(RuntimeException e){remote=null;boundService=null;android.util.Log.w("XLowerSeek","Settings service unavailable; local changes retained");}
         changed();
+    }
+    // A package replacement may remove the scoped provider grant while X keeps running.
+    // Notify X through LSPosed, independently of the provider that has just become reachable.
+    static synchronized void announceBridge(){
+        if(remote==null)return;
+        try {
+            long next=Math.max(System.currentTimeMillis(),remote.getLong(BRIDGE_READY,0)+1);
+            remote.edit().putLong(BRIDGE_READY,next).apply();
+        } catch(RuntimeException ignored) { /* An optional wakeup must not discard settings. */ }
     }
     static synchronized boolean isShared(){return remote!=null;}
     static synchronized void observe(Runnable callback){observer=callback;}
@@ -76,7 +86,12 @@ public final class SettingsStore {
     }
     static synchronized boolean setFeature(Context context,Feature feature,boolean enabled){
         prefs(context);SharedPreferences.Editor edit=local.edit().putBoolean(feature.key,enabled).putBoolean(DIRTY,true);
-        if(feature==Feature.NATIVE_TRANSLATE||feature==Feature.LOCAL_TEXT)edit.putInt(TranslationMode.KEY,TranslationMode.switchTo(local.getInt(TranslationMode.KEY,TranslationMode.LOCAL),feature,enabled));
+        if(feature==Feature.NATIVE_TRANSLATE||feature==Feature.LOCAL_TEXT){
+            int mode=TranslationMode.switchTo(local.getInt(TranslationMode.KEY,TranslationMode.LOCAL),feature,enabled);
+            edit.putInt(TranslationMode.KEY,mode)
+                .putBoolean(Feature.NATIVE_TRANSLATE.key,mode==TranslationMode.NATIVE)
+                .putBoolean(Feature.LOCAL_TEXT.key,mode==TranslationMode.LOCAL);
+        }
         if(!edit.commit())return false;
         if(remote!=null)try{if(!copyFeatures(local,remote))throw new IllegalStateException("Sync failed");local.edit().putBoolean(DIRTY,false).commit();}catch(RuntimeException e){remote=null;}
         changed();return true;
