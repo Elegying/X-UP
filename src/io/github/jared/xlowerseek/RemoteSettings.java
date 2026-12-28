@@ -16,6 +16,9 @@ final class RemoteSettings {
     private final java.util.List<Runnable> observers=new java.util.concurrent.CopyOnWriteArrayList<>();
     void addListener(Runnable observer){observers.add(observer);}
     private final SharedPreferences prefs;
+    private volatile Runnable bridgeReady;
+    void onBridgeReady(Runnable callback){bridgeReady=callback;}
+    private long lastBridge;
     private final SharedPreferences.OnSharedPreferenceChangeListener listener=(p,key)->refresh();
     RemoteSettings(SharedPreferences prefs){this.prefs=prefs;prefs.registerOnSharedPreferenceChangeListener(listener);refresh();}
     synchronized void refresh(){
@@ -26,6 +29,9 @@ final class RemoteSettings {
             if(next!=seconds || nextLatest!=latest || nextTranslate!=translate) Log.i("XLowerSeek","settings seconds="+next+" latest="+nextLatest+" translate="+nextTranslate);
             long nextRevision=prefs.getLong("local_revision",0);
             long nextRetry=prefs.getLong("translation_retry",0);
+            long bridge=prefs.getLong(SettingsStore.BRIDGE_READY,0);
+            boolean reopened=bridge!=lastBridge;
+            lastBridge=bridge;
             int mode=TranslationMode.normalize(prefs.getInt(TranslationMode.KEY,TranslationMode.LOCAL));
             java.util.Set<Feature> nextFeatures=java.util.EnumSet.noneOf(Feature.class);for(Feature f:Feature.values())if(f==Feature.NATIVE_TRANSLATE||f==Feature.LOCAL_TEXT?TranslationMode.enabled(mode,f):prefs.getBoolean(f.key,true))nextFeatures.add(f);
             String nextEngine=LocalEngine.parse(prefs.getString(LocalEngine.KEY,LocalEngine.DEFAULT.id)).id;
@@ -34,6 +40,8 @@ final class RemoteSettings {
             engine=nextEngine;features=nextFeatures;retry=nextRetry;localRevision=nextRevision;
             seconds=next;latest=nextLatest;translate=nextTranslate;
             if(changed)for(Runnable observer:observers)observer.run();
+            Runnable callback=bridgeReady;
+            if(reopened&&callback!=null)callback.run();
         }catch(RuntimeException e){Log.w("XLowerSeek","Settings unavailable; retaining last values");}
     }
 }

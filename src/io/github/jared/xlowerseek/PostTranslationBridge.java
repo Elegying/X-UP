@@ -1,7 +1,6 @@
 package io.github.jared.xlowerseek;
 
 import android.os.Looper;
-import android.util.Log;
 import java.lang.reflect.*;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -18,7 +17,6 @@ final class PostTranslationBridge {
     private final Constructor<?> listConstructor;
     private final int[] mapping;
     private final Field[] fields;
-    private boolean warned;
 
     private PostTranslationBridge(TargetResolver resolver,RemoteSettings settings)throws Exception {
         this.settings=settings;targets=new NativeTranslationTargets(resolver);
@@ -105,8 +103,6 @@ final class PostTranslationBridge {
             Object state=targets.grokRender.getParameterCount()==1
                 ?targets.grokRender.invoke(presenter,composer):targets.grokRender.invoke(presenter,composer,0);
             if(settings.translate)p.setResult(state);
-        }catch(Throwable error){
-            if(!warned){warned=true;Log.w("XLowerSeek","List translation bridge unavailable; original retained",error);}
         }finally{
             if(previous==null)eligibleModel.remove();else eligibleModel.set(previous);endGroup.invoke(composer,false);
         }

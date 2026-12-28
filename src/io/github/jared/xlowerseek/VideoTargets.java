@@ -69,11 +69,12 @@ final class VideoTargets implements PlaybackAccess {
             resolver.alternatives("video.immersive-screen",VideoTargets::screenContract,
                 ClassMatcher.create().usingEqStrings("xlite_video_playback_double_tap_like","xlite_video_playback_profile_swipe"),
                 ClassMatcher.create().className("com.x.video.tab.",StringMatchType.StartsWith)
-                    .usingEqStrings("videoTabRepository","immersiveScribeSession","immersiveChromeLayout"))
+                    .usingEqStrings("videoTabRepository","immersiveScribeSession","immersiveChromeLayout"),
+                sessionScreen("com.x.video.tab.","immersive","immersiveScribeSession"))
         };
         screenLifecycle=new Method[]{Reflect.findMethodExact(screens[0],"getLifecycle"),Reflect.findMethodExact(screens[1],"getLifecycle")};
         if(screenLifecycle[0].getReturnType()!=screenLifecycle[1].getReturnType())throw new IllegalStateException("Lifecycle contract changed");
-        lifecycleState=VideoMembers.method(screenLifecycle[0].getReturnType(),m->m.getParameterCount()==0&&m.getReturnType().isEnum());
+        lifecycleState=stateReader(screenLifecycle[0].getReturnType());
         Enum.valueOf(lifecycleState.getReturnType().asSubclass(Enum.class),"RESUMED");
         duration=Reflect.findMethodExact(player,"getDuration");
         position=Reflect.findMethodExact(player,"getCurrentPosition");
@@ -97,7 +98,16 @@ final class VideoTargets implements PlaybackAccess {
             ClassMatcher.create().className("com.x.media.",StringMatchType.StartsWith)
                 .usingEqStrings("inline-composer-slot","openPromotedCta","gallery","video_download"),
             ClassMatcher.create().className("com.x.media.",StringMatchType.StartsWith)
-                .usingEqStrings("inline-composer-slot","openPromotedCta","gallery","galleryScribeSession"));
+                .usingEqStrings("inline-composer-slot","openPromotedCta","gallery","galleryScribeSession"),
+            sessionScreen("com.x.media.","gallery","galleryScribeSession"));
+    }
+
+    // UI slot names change independently of the full-screen playback session (X 12.52).
+    private static ClassMatcher sessionScreen(String prefix,String scene,String session) {
+        return ClassMatcher.create().className(prefix,StringMatchType.StartsWith)
+            .usingEqStrings(scene,session)
+            .addFieldForType("com.x.media.playback.scribing.",StringMatchType.StartsWith)
+            .addMethod(MethodMatcher.create().name("getLifecycle").paramCount(0));
     }
 
     private static int occurrences(Class<?>[] parameters,Class<?> type) {
@@ -114,14 +124,25 @@ final class VideoTargets implements PlaybackAccess {
         return true;
     }
 
-    private static boolean screenContract(Class<?> type) {
+    private static Method stateReader(Class<?> lifecycle) {
+        return VideoMembers.method(lifecycle,m->{
+            Class<?> state=m.getReturnType();
+            if(Modifier.isStatic(m.getModifiers())||m.getParameterCount()!=0||!state.isEnum())return false;
+            try {
+                return state.getDeclaredField("RESUMED").isEnumConstant()
+                    &&state.getDeclaredField("DESTROYED").isEnumConstant();
+            }catch(NoSuchFieldException ignored){return false;}
+        });
+    }
+
+    static boolean screenContract(Class<?> type) {
         try {
             if(type.isInterface()||Modifier.isAbstract(type.getModifiers()))return false;
             Method lifecycle=Reflect.findMethodExactIfExists(type,"getLifecycle");
-            if(lifecycle==null)return false;
-            Class<?> state=VideoMembers.method(lifecycle.getReturnType(),m->m.getParameterCount()==0&&m.getReturnType().isEnum()).getReturnType();
-            return state.getDeclaredField("RESUMED").getType()==state&&state.getDeclaredField("DESTROYED").getType()==state;
-        }catch(ReflectiveOperationException|RuntimeException e){return false;}
+            if(lifecycle==null||Modifier.isStatic(lifecycle.getModifiers()))return false;
+            stateReader(lifecycle.getReturnType());
+            return true;
+        }catch(RuntimeException e){return false;}
     }
 
     Object mediaFromScribe(Object value) {

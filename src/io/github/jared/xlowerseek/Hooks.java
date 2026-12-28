@@ -61,8 +61,11 @@ final class Hooks {
         if(p.hasThrowable())throw p.getThrowable();
         return p.getResult();
     }
-    private static void logFailure(String feature,Throwable error){
-        if(api!=null)api.log(android.util.Log.WARN,"X-UP","Hook callback failed; preserving original outcome",error);
+    static void logFailure(String feature,Throwable error){
+        // Exceptions from X can carry post text in their messages or nested causes.
+        try {
+            if(api!=null)api.log(android.util.Log.WARN,"X-UP","Hook callback failed: "+error.getClass().getSimpleName());
+        } catch(Throwable ignored) {}
         java.util.function.BiConsumer<String,Throwable> observer=failures;
         if(feature!=null&&observer!=null)try{observer.accept(feature,error);}catch(Throwable ignored){}
     }

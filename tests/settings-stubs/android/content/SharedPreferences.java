@@ -15,5 +15,6 @@ public interface SharedPreferences {
         Editor putBoolean(String key, boolean value);
         Editor remove(String key);
         boolean commit();
+        default void apply() { commit(); }
     }
 }

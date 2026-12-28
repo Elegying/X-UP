@@ -53,25 +53,44 @@ final class CompatibilityStatus {
     }
     /** One report per X process; retry rounds are driven by foreground events, never a permanent timer. */
     static final class ReportState {
-        private boolean running, saved;
+        private boolean running, saved, wake;
         private long nextAllowed;
-        synchronized boolean begin(long now) {
-            if (running || saved || now < nextAllowed) return false;
+        boolean begin(long now) { return begin(now, false); }
+        synchronized boolean begin(long now, boolean bridgeReady) {
+            if (running && bridgeReady) {
+                wake = true;
+                notifyAll();
+            }
+            if (running || saved || (!bridgeReady && now < nextAllowed)) return false;
             running = true;
             return true;
         }
-        synchronized void finish(boolean acknowledged, long now) {
+        synchronized void pause(long delay) throws InterruptedException {
+            if (!wake) wait(delay);
+            wake = false;
+        }
+        synchronized boolean finish(boolean acknowledged, long now) {
             saved = acknowledged;
             running = false;
             nextAllowed = now + 60_000;
+            boolean retry = wake && !saved;
+            wake = false;
+            return retry;
         }
     }
-    static Runnable reporter(Context context, Bundle snapshot) {
+    interface Reporter { void send(boolean bridgeReady); }
+    static Reporter reporter(Context context, Bundle snapshot) {
         Bundle report = new Bundle(snapshot);
         ReportState state = new ReportState();
-        return () -> {
-            if (!state.begin(android.os.SystemClock.elapsedRealtime())) return;
-            Thread worker = new Thread(() -> {
+        return new Reporter() {
+            @Override public void send(boolean bridgeReady) {
+                if (!state.begin(android.os.SystemClock.elapsedRealtime(), bridgeReady)) return;
+                Thread worker = new Thread(this::publish, "X-UP compatibility status");
+                worker.setDaemon(true);
+                try { worker.start(); }
+                catch (RuntimeException failure) { state.finish(false, android.os.SystemClock.elapsedRealtime()); }
+            }
+            private void publish() {
                 boolean saved = false;
                 try {
                     saved = retryReport(() -> {
@@ -80,18 +99,17 @@ final class CompatibilityStatus {
                             Bundle response = provider.call("report", null, report);
                             return response != null && response.getBoolean("saved", false);
                         }
-                    }, Thread::sleep);
-                    if (!saved) android.util.Log.w("XLowerSeek", "Compatibility status could not be shared after bounded retries; waiting for foreground retry");
+                    }, state::pause);
+                    if (!saved) android.util.Log.w("XLowerSeek", "Compatibility status not acknowledged after bounded retries");
                 } finally {
-                    state.finish(saved, android.os.SystemClock.elapsedRealtime());
+                    // A reconnect may have arrived during the final IPC instead of a wait.
+                    if (state.finish(saved, android.os.SystemClock.elapsedRealtime())
+                            && !Thread.currentThread().isInterrupted()) send(true);
                 }
-            }, "X-UP compatibility status");
-            worker.setDaemon(true);
-            try { worker.start(); }
-            catch (RuntimeException failure) { state.finish(false, android.os.SystemClock.elapsedRealtime()); }
+            }
         };
     }
-    static boolean save(Context context, Bundle report) {
+    static synchronized boolean save(Context context, Bundle report) {
         if (report == null || report.getInt("module_version", -1) != BuildConfig.VERSION_CODE) return false;
         if(report.getLong("scan_request",0)<SettingsStore.compatibilityRevision(context))return false;
         try {

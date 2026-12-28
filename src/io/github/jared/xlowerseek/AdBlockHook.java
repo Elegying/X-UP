@@ -18,25 +18,36 @@ final class AdBlockHook {
         AdImmutableList lists=new AdImmutableList(vector);
         AdPresentation presentation=new AdPresentation(source->{List<?> out=filter.filter((List<?>)source);return out==source?source:lists.copy(out);});
         Class<?> ui=resolver.type("ads.timelineUi",ClassMatcher.create().usingEqStrings(" module=","(entryId=",", sortIndex="));
-        Method render=resolver.method("ads.timelineRender",MethodMatcher.create().declaredClass(ui).returnType(void.class),
-            method->AdRenderSignature.composerIndex(method)>=0);
-        int composer=AdRenderSignature.composerIndex(render);
+        MethodMatcher direct=MethodMatcher.create().declaredClass(ui).returnType(void.class);
+        Method helper=AdRenderSignature.timelineTransform(ui,vector);
+        MethodMatcher[] variants=helper==null?new MethodMatcher[]{direct}:new MethodMatcher[]{
+            direct,MethodMatcher.create().returnType(void.class).addInvoke(MethodMatcher.create(helper))
+        };
+        Method render=resolver.methodAlternatives("ads.timelineRender",
+            m->AdRenderSignature.composerIndex(m,helper)>=0,variants);
+        int composer=AdRenderSignature.composerIndex(render,helper);
         int list=AdRenderSignature.listIndex(render.getParameterTypes());
         Method mutable=ComposeTargets.mutableState(resolver);
         Object revision=mutable.invoke(null,0);Handler main=new Handler(Looper.getMainLooper());
         boolean[] enabled={settings.feature(Feature.AD_BLOCK)};int[] version={0};
-        settings.addListener(()->main.post(()->{boolean next=settings.feature(Feature.AD_BLOCK);if(next!=enabled[0]){enabled[0]=next;Reflect.callMethod(revision,"setValue",++version[0]);}}));
         final int flags=composer+1;
         Hooks.hookMethod(render,new HookCallback(){
-            private boolean reported;
-            @Override protected void beforeHookedMethod(HookParam p){
+            @Override protected void beforeHookedMethod(HookParam p)throws Exception{
                 if(Looper.myLooper()!=Looper.getMainLooper()||!(p.args[list] instanceof List))return;
-                try{
-                    Reflect.callMethod(revision,"getValue"); // subscribe the active Compose scope to the switch
-                    Object original=p.args[list],result=presentation.render(original,settings.feature(Feature.AD_BLOCK));
-                    if(result!=original){p.args[list]=result;p.args[flags]=AdRenderSignature.changedFlags((Integer)p.args[flags],list);}
-                }catch(Exception failure){if(!reported){reported=true;Hooks.log("X-UP: ad adapter unavailable; retaining original timeline");}}
+                Reflect.callMethod(revision,"getValue"); // subscribe the active Compose scope to the switch
+                Object original=p.args[list],result=presentation.render(original,settings.feature(Feature.AD_BLOCK));
+                if(result!=original){p.args[list]=result;p.args[flags]=AdRenderSignature.changedFlags((Integer)p.args[flags],list);}
             }
         });
+        settings.addListener(()->main.post(()->{
+            boolean next=settings.feature(Feature.AD_BLOCK);
+            if(next==enabled[0])return;
+            try {
+                Reflect.callMethod(revision,"setValue",++version[0]);
+                enabled[0]=next;
+            } catch(RuntimeException|LinkageError failure) {
+                Hooks.logFailure("ad_block",failure);
+            }
+        }));
     }
 }

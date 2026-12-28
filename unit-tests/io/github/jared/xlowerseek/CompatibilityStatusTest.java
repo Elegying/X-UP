@@ -73,4 +73,31 @@ public class CompatibilityStatusTest {
         assertFalse(state.begin(1001));
         assertFalse(state.begin(Long.MAX_VALUE));
     }
+
+    @Test public void bridgeReconnectCanRetryDuringCooldownButCannotDuplicateAReport() {
+        CompatibilityStatus.ReportState state = new CompatibilityStatus.ReportState();
+        assertTrue(state.begin(0));
+        assertFalse(state.begin(1, true));
+        state.finish(false, 44_000);
+        assertFalse(state.begin(44_001));
+        assertTrue(state.begin(44_002, true));
+        assertFalse(state.begin(44_003, true));
+        state.finish(true, 44_004);
+        assertFalse(state.begin(44_005, true));
+    }
+
+    @Test(timeout=2000) public void reconnectWakesBackoffOrArrivesDuringLastIpc() throws Exception {
+        CompatibilityStatus.ReportState state = new CompatibilityStatus.ReportState();
+        assertTrue(state.begin(0));
+        assertFalse(state.begin(1, true));
+        state.pause(30_000);
+        assertFalse(state.finish(false, 2));
+        assertTrue(state.begin(3, true));
+        assertFalse(state.begin(4, true));
+        assertTrue(state.finish(false, 5));
+        assertTrue(state.begin(6, true));
+        assertFalse(state.begin(7, true));
+        assertFalse(state.finish(true, 8));
+        assertFalse(state.begin(9, true));
+    }
 }

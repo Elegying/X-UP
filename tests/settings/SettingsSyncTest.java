@@ -42,6 +42,25 @@ public final class SettingsSyncTest {
             check(SettingsStore.requestCompatibilityScan(app),"connected rescan saved");
             check(remote.getLong("compatibility_rescan",0)>request,"each request invalidates prior scan");
             check(SettingsStore.seconds(app)==10&&SettingsStore.engine(app)==LocalEngine.OPUS,"rescan preserves settings");
+            RemoteSettings reader = new RemoteSettings(remote);
+            int[] reconnects={0},changed={0};
+            reader.onBridgeReady(()->reconnects[0]++);
+            reader.addListener(()->changed[0]++);
+            long revision=SettingsStore.compatibilityRevision(app);
+            SettingsStore.announceBridge();
+            reader.refresh();
+            check(reconnects[0]==1 && changed[0]==0, "one bridge notification, no feature toggle");
+            check(SettingsStore.compatibilityRevision(app)==revision, "bridge ready does not force a scan");
+            SharedPreferences stored=app.getSharedPreferences("settings_local",0);
+            SettingsStore.setFeature(app,Feature.NATIVE_TRANSLATE,true);
+            check(stored.getBoolean(Feature.NATIVE_TRANSLATE.key,false) && !stored.getBoolean(Feature.LOCAL_TEXT.key,true),
+                "native mode mirrors both local toggles");
+            SettingsStore.setFeature(app,Feature.LOCAL_TEXT,true);
+            check(!stored.getBoolean(Feature.NATIVE_TRANSLATE.key,true) && stored.getBoolean(Feature.LOCAL_TEXT.key,false),
+                "local mode mirrors both local toggles");
+            remote.unavailable=true;
+            SettingsStore.announceBridge();
+            check(SettingsStore.isShared() && reconnects[0]==1, "optional signal failure retains settings connection");
             System.out.println("SettingsSync: " + checks + " assertions passed");
         } finally {
             var field = LocalTranslationService.class.getDeclaredField("worker"); field.setAccessible(true);
